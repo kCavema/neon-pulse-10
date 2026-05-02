@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Pulse 10</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    cursor: crosshair;
+    font-family: 'Arial Black', 'Impact', sans-serif;
+    user-select: none;
+  }
+
+  canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+  }
+
+  #number {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    font-size: clamp(200px, 40vw, 520px);
+    font-weight: 900;
+    line-height: 1;
+    color: #fff;
+    letter-spacing: -0.05em;
+    pointer-events: none;
+    text-shadow:
+      0 0 20px #00ffff,
+      0 0 40px #00ffff,
+      0 0 80px #00ffff,
+      0 0 120px #00eeff,
+      0 0 200px #0088ff,
+      0 0 320px #0055ff;
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+
+  #tagline {
+    position: fixed;
+    bottom: 48px;
+    width: 100%;
+    text-align: center;
+    z-index: 10;
+    font-size: clamp(12px, 2vw, 20px);
+    font-weight: 700;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: rgba(0, 220, 255, 0.55);
+    pointer-events: none;
+    animation: fadeTagline 3s ease-in-out infinite alternate;
+  }
+
+  #click-hint {
+    position: fixed;
+    top: 44px;
+    width: 100%;
+    text-align: center;
+    z-index: 10;
+    font-size: clamp(10px, 1.4vw, 15px);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(0, 200, 255, 0.30);
+    pointer-events: none;
+    animation: fadeTagline 4s ease-in-out infinite alternate-reverse;
+  }
+
+  @keyframes pulse {
+    0%, 100% {
+      text-shadow:
+        0 0 20px #00ffff,
+        0 0 40px #00ffff,
+        0 0 80px #00ffff,
+        0 0 120px #00eeff,
+        0 0 200px #0088ff,
+        0 0 320px #0055ff;
+    }
+    50% {
+      text-shadow:
+        0 0 30px #00ffff,
+        0 0 60px #00ffff,
+        0 0 120px #00ffff,
+        0 0 180px #00eeff,
+        0 0 280px #0088ff,
+        0 0 440px #0055ff;
+    }
+  }
+
+  @keyframes fadeTagline {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div id="number">10</div>
+<div id="tagline">Neon Pulse 10 &nbsp;&bull;&nbsp; Google I/O Build Challenge</div>
+<div id="click-hint">click anywhere to pulse</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+// ── Ambient particles ──────────────────────────────────────────────
+const AMBIENT_COUNT = 120;
+const ambient = [];
+
+function randomAmbient() {
+  return {
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.8 + 0.3,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: (Math.random() - 0.5) * 0.45,
+    alpha: Math.random() * 0.6 + 0.1,
+    hue: Math.random() * 60 + 170,   // cyan-blue range
+    life: Math.random()
+  };
+}
+
+for (let i = 0; i < AMBIENT_COUNT; i++) ambient.push(randomAmbient());
+
+// ── Pulse rings ────────────────────────────────────────────────────
+const rings = [];
+let nextAutoRing = 0;
+
+function addRing(x, y, big = false) {
+  rings.push({
+    x, y,
+    r: big ? 0 : 20,
+    maxR: big ? Math.max(W, H) * 0.7 : 320,
+    alpha: big ? 1 : 0.85,
+    speed: big ? 6 : 3.5,
+    hue: Math.random() * 60 + 170,
+    thickness: big ? 3 : 2
+  });
+}
+
+// ── Click burst particles ──────────────────────────────────────────
+const bursts = [];
+
+function addBurst(cx, cy) {
+  const count = 80;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+    const speed = Math.random() * 9 + 2;
+    bursts.push({
+      x: cx, y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: Math.random() * 3 + 1,
+      alpha: 1,
+      hue: Math.random() * 80 + 160,
+      decay: Math.random() * 0.02 + 0.015
+    });
+  }
+  // Also add a shockwave ring
+  addRing(cx, cy, false);
+  addRing(cx, cy, true);
+}
+
+canvas.addEventListener('click', (e) => {
+  addBurst(e.clientX, e.clientY);
+});
+
+// ── Auto ambient rings ─────────────────────────────────────────────
+function autoRing(t) {
+  if (t > nextAutoRing) {
+    addRing(W / 2, H / 2, false);
+    nextAutoRing = t + 1800 + Math.random() * 1200;
+  }
+}
+
+// ── Scan-line grid ─────────────────────────────────────────────────
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0, 200, 255, 0.03)';
+  ctx.lineWidth = 1;
+  const spacing = 80;
+  for (let x = 0; x < W; x += spacing) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += spacing) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── Draw ambient particles ─────────────────────────────────────────
+function drawAmbient() {
+  for (let i = 0; i < ambient.length; i++) {
+    const p = ambient[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life += 0.004;
+    const a = p.alpha * (0.5 + 0.5 * Math.sin(p.life * Math.PI * 2));
+
+    if (p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10) {
+      ambient[i] = randomAmbient();
+      ambient[i].x = Math.random() * W;
+      ambient[i].y = Math.random() * H;
+      continue;
+    }
+
+    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3);
+    grad.addColorStop(0, `hsla(${p.hue},100%,80%,${a})`);
+    grad.addColorStop(1, `hsla(${p.hue},100%,60%,0)`);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * 3, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+}
+
+// ── Draw rings ─────────────────────────────────────────────────────
+function drawRings() {
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const ring = rings[i];
+    ring.r += ring.speed;
+    ring.alpha *= 0.975;
+
+    if (ring.alpha < 0.005 || ring.r > ring.maxR) {
+      rings.splice(i, 1);
+      continue;
+    }
+
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${ring.hue}, 100%, 70%, ${ring.alpha})`;
+    ctx.lineWidth = ring.thickness;
+    ctx.shadowColor = `hsla(${ring.hue}, 100%, 70%, 0.6)`;
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+}
+
+// ── Draw burst particles ───────────────────────────────────────────
+function drawBursts() {
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const p = bursts[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+    p.alpha -= p.decay;
+
+    if (p.alpha <= 0) {
+      bursts.splice(i, 1);
+      continue;
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 100%, 75%, ${p.alpha})`;
+    ctx.shadowColor = `hsla(${p.hue}, 100%, 75%, ${p.alpha * 0.7})`;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+// ── Core scanline flash ────────────────────────────────────────────
+let flashAlpha = 0;
+canvas.addEventListener('click', () => { flashAlpha = 0.15; });
+
+function drawFlash() {
+  if (flashAlpha <= 0) return;
+  ctx.fillStyle = `rgba(0, 200, 255, ${flashAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+  flashAlpha *= 0.8;
+  if (flashAlpha < 0.002) flashAlpha = 0;
+}
+
+// ── Background radial glow ─────────────────────────────────────────
+function drawBg(t) {
+  const pulse = 0.06 + 0.04 * Math.sin(t * 0.001);
+  const grad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.72);
+  grad.addColorStop(0, `rgba(0, 30, 60, ${pulse * 3})`);
+  grad.addColorStop(0.5, `rgba(0, 10, 30, ${pulse * 1.5})`);
+  grad.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ── Main loop ──────────────────────────────────────────────────────
+let last = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+
+  // Clear
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  drawBg(t);
+  drawGrid();
+  drawFlash();
+
+  autoRing(t);
+  drawAmbient();
+  drawRings();
+  drawBursts();
+
+  last = t;
+}
+
+// Kick off with first auto rings for immediate wow
+addRing(W / 2, H / 2, false);
+setTimeout(() => addRing(W / 2, H / 2, false), 600);
+setTimeout(() => addRing(W / 2, H / 2, true), 1200);
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
